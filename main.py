@@ -23,41 +23,9 @@ def run(target: list[str]):
 
     current: list[str] = [""]
     while True:
-        key = getkey()
-        if not isinstance(key, str):
-            continue
-
-        # print(hex(ord(key)))
-
-        match key:
-
-            case "\x08":
-                if len(current[-1]) > 0:
-                    current[-1] = current[-1][:-1]
-                else:
-                    if len(current) <= 1:
-                        pass
-                    elif (
-                        len(current) > len(target) + 1
-                        or target[len(current) - 2] != current[-2]
-                    ):
-                        current.pop()
-
-            case " ":
-                if current[-1] != "":
-                    current.append("")
-
-            case _:
-                if len(key) > 1:
-                    continue
-                if ord("A") <= ord(key) <= ord("z"):
-                    current[-1] += key
-                else:
-                    continue
         move(0, 0)
         print(" " * 1000)
         move(0, 0)
-        # print(*current)
 
         for i, word in enumerate(current):
             if i != 0:
@@ -99,7 +67,7 @@ def run(target: list[str]):
                 and len(target) - len(current) == 0
             ):
                 print("You win!")
-                break
+                return
         print(Format.END, end="")
         print("\x1b[1;30;40m", end="")
         rest = len(target) - len(current)
@@ -115,6 +83,51 @@ def run(target: list[str]):
                 for c in word:
                     print(f"\x1b[1;30;40m{c}", end="")
         print(Format.END)
+
+        key = getkey()
+        if not isinstance(key, str):
+            continue
+
+        # print(hex(ord(key)))
+        print(hex(ord(key)))
+
+        match key:
+
+            case "\x08":
+                if len(current[-1]) > 0:
+                    current[-1] = current[-1][:-1]
+                else:
+                    if len(current) <= 1:
+                        pass
+                    elif (
+                        len(current) > len(target) + 1
+                        or target[len(current) - 2] != current[-2]
+                    ):
+                        current.pop()
+
+            case "\x17":
+                if len(current[-1]) > 0:
+                    current[-1] = ""
+                else:
+                    if len(current) <= 1:
+                        pass
+                    elif (
+                        len(current) > len(target) + 1
+                        or target[len(current) - 2] != current[-2]
+                    ):
+                        current.pop()
+
+            case " ":
+                if current[-1] != "":
+                    current.append("")
+
+            case _:
+                if len(key) > 1:
+                    continue
+                if ord("A") <= ord(key) <= ord("z"):
+                    current[-1] += key
+                else:
+                    continue
 
 
 WORDS = ["print", "hello", "party", "dance", "sing", "music", "gym", "programming"]
