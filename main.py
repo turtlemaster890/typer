@@ -65,7 +65,9 @@ def run(target: list[str]):
             if i >= len(target):
                 print(word, end="")
             else:
-                if not target[i].startswith(word):
+                if not target[i].startswith(word) or (
+                    target[i] != word and i + 1 != len(current)
+                ):
                     print(Format.UNDERLINE, end="")
                 for j, c in enumerate(word):
                     if j < len(target[i]):
@@ -79,7 +81,7 @@ def run(target: list[str]):
                 rest = len(target[i]) - len(word)
                 if rest > 0:
                     for j, c in enumerate(target[i][len(target[i]) - rest :]):
-                        if j == 0:
+                        if j == 0 and len(current) == i + 1:
                             background = "100"
                         else:
                             background = 40
@@ -87,8 +89,17 @@ def run(target: list[str]):
                             f"\x1b[1;30;{background}m{c}",
                             end="",
                         )
-                if not target[i].startswith(word):
+                if not target[i].startswith(word) or (
+                    target[i] != word and i + 1 != len(current)
+                ):
                     print(Format.END, end="")
+            if (
+                i == len(target) - 1
+                and word == target[-1]
+                and len(target) - len(current) == 0
+            ):
+                print("You win!")
+                break
         print(Format.END, end="")
         print("\x1b[1;30;40m", end="")
         rest = len(target) - len(current)
@@ -103,9 +114,6 @@ def run(target: list[str]):
                 print(f"\x1b[1;30;{background}m ", end="")
                 for c in word:
                     print(f"\x1b[1;30;40m{c}", end="")
-        else:
-            print("You did it!")
-            break
         print(Format.END)
 
 
