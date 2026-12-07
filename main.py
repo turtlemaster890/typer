@@ -1,4 +1,5 @@
 import os
+import random
 
 from colorama import init
 from getkey import getkey
@@ -47,7 +48,12 @@ def run(target: list[str]):
                     current.append("")
 
             case _:
-                current[-1] += key
+                if len(key) > 1:
+                    continue
+                if ord("A") <= ord(key) <= ord("z"):
+                    current[-1] += key
+                else:
+                    continue
         move(0, 0)
         print(" " * 1000)
         move(0, 0)
@@ -72,21 +78,44 @@ def run(target: list[str]):
                     print(f"\x1b[{colour}m{c}", end="")
                 rest = len(target[i]) - len(word)
                 if rest > 0:
-                    print(
-                        f"\x1b[1;30;40m{target[i][len(target[i]) - rest :]}",
-                        end="",
-                    )
+                    for j, c in enumerate(target[i][len(target[i]) - rest :]):
+                        if j == 0:
+                            background = "100"
+                        else:
+                            background = 40
+                        print(
+                            f"\x1b[1;30;{background}m{c}",
+                            end="",
+                        )
                 if not target[i].startswith(word):
                     print(Format.END, end="")
         print(Format.END, end="")
         print("\x1b[1;30;40m", end="")
         rest = len(target) - len(current)
         if rest > 0:
-            for word in target[len(target) - rest :]:
-                print(f"\x1b[1;30;40m {word}", end="")
+            for i, word in enumerate(target[len(target) - rest :]):
+                if i == 0 and len(current[-1]) >= len(
+                    target[i + len(target) - rest - 1]
+                ):
+                    background = "100"
+                else:
+                    background = 40
+                print(f"\x1b[1;30;{background}m ", end="")
+                for c in word:
+                    print(f"\x1b[1;30;40m{c}", end="")
+        else:
+            print("You did it!")
+            break
         print(Format.END)
 
 
+WORDS = ["print", "hello", "party", "dance", "sing", "music", "gym", "programming"]
+
 if __name__ == "__main__":
     init()
-    run(["Hello", "There", "Bob"])
+    run(
+        [
+            random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
+            for i in range(10)
+        ]
+    )
