@@ -1,5 +1,7 @@
 import os
 import random
+import time
+from dataclasses import dataclass
 
 from colorama import init
 from getkey import getkey
@@ -18,10 +20,19 @@ class Format:
     RM_UNDERLINE = "\x1b[24m"
 
 
-def run(target: list[str]):
+@dataclass
+class TypingResult:
+    time: int
+    errorPercentage: float | None = None
+
+def run(target: list[str]) -> TypingResult:
     os.system("cls||clear")
+    # start = time.time_ns()
+    start = -1
 
     current: list[str] = [""]
+    presses = 0
+    correct = 0
     while True:
         move(0, 0)
         print(" " * 1000)
@@ -67,14 +78,18 @@ def run(target: list[str]):
                 and len(target) - len(current) == 0
             ):
                 print("You win!")
-                return
+                for i, word in enumerate(target):
+                    for j, char in enumerate(word):
+                        if j >= len(current[i]) or current[i][j] != char:
+                            presses += 1
+                return TypingResult(time.time_ns() - start, correct / presses)
         print(Format.END, end="")
         print("\x1b[1;30;40m", end="")
         rest = len(target) - len(current)
         if rest > 0:
             for i, word in enumerate(target[len(target) - rest :]):
                 if i == 0 and len(current[-1]) >= len(
-                    target[i + len(target) - rest - 1]
+                    target[i + len(current) - 1]
                 ):
                     background = "100"
                 else:
@@ -126,6 +141,11 @@ def run(target: list[str]):
                     continue
                 if ord("A") <= ord(key) <= ord("z"):
                     current[-1] += key
+                    if start == -1:
+                        start = time.time_ns()
+                    presses += 1
+                    if len(current[-1]) > len(target[len(current) - 1]) or current[-1][-1] == target[len(current) - 1][len(current[-1]) - 1]:
+                        correct += 1
                 else:
                     continue
 
@@ -134,9 +154,17 @@ WORDS = ["print", "hello", "party", "dance", "sing", "music", "gym", "programmin
 
 if __name__ == "__main__":
     init()
-    run(
-        [
+    words = [
             random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
             for i in range(10)
         ]
+    result = run(
+        words
     )
+    seconds = result.time / 1000000000
+    raw = len(words) / seconds * 60
+    if result.errorPercentage:
+        wpm = raw * result.errorPercentage
+    else:
+        wpm = raw
+    print(f"Test complete in {result.time / 1000000000}s, wpm {wpm} (raw {raw})")
