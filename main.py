@@ -2,13 +2,10 @@ import os
 import random
 import time
 from dataclasses import dataclass
+import time
 
 from colorama import init
 from getkey import getkey
-
-
-def move(x: int, y: int):
-    print(f"\033[{y};{x}H")
 
 
 class Format:
@@ -18,6 +15,19 @@ class Format:
     STRIKE = "\x1b[9m"
 
     RM_UNDERLINE = "\x1b[24m"
+
+def print_f(*args, **kwargs):
+    if "sep" in kwargs:
+        print(*args + (Format.END, ), sep=Format.END + kwargs["sep"], **kwargs)
+    else:
+        print(*args + (Format.END, ), sep=Format.END, **kwargs)
+
+
+def move(x: int, y: int):
+    print(f"\033[{y};{x}H")
+
+def compose_colour(style: str | int = "", fg: str | int = "", bg: str | int = ""):
+    return f"\x1b[{style};{fg};{bg}m"
 
 
 @dataclass
@@ -63,7 +73,7 @@ def run(target: list[str]) -> TypingResult:
                         if j == 0 and len(current) == i + 1:
                             background = "100"
                         else:
-                            background = 40
+                            background = "40"
                         print(
                             f"\x1b[1;30;{background}m{c}",
                             end="",
@@ -78,22 +88,22 @@ def run(target: list[str]) -> TypingResult:
                 and len(target) - len(current) == 0
             ):
                 print("You win!")
-                for i, word in enumerate(target):
-                    for j, char in enumerate(word):
-                        if j >= len(current[i]) or current[i][j] != char:
+                for j, word in enumerate(target):
+                    for k, char in enumerate(word):
+                        if k >= len(current[j]) or current[j][k] != char:
                             presses += 1
                 return TypingResult(time.time_ns() - start, correct / presses)
         print(Format.END, end="")
         print("\x1b[1;30;40m", end="")
         rest = len(target) - len(current)
         if rest > 0:
-            for i, word in enumerate(target[len(target) - rest :]):
-                if i == 0 and len(current[-1]) >= len(
-                    target[i + len(current) - 1]
+            for j, word in enumerate(target[len(target) - rest :]):
+                if j == 0 and len(current[-1]) >= len(
+                    target[j + len(current) - 1]
                 ):
                     background = "100"
                 else:
-                    background = 40
+                    background = "40"
                 print(f"\x1b[1;30;{background}m ", end="")
                 for c in word:
                     print(f"\x1b[1;30;40m{c}", end="")
@@ -103,12 +113,9 @@ def run(target: list[str]) -> TypingResult:
         if not isinstance(key, str):
             continue
 
-        # print(hex(ord(key)))
-        print(hex(ord(key)))
 
         match key:
-
-            case "\x08":
+            case "\x08" | "\x7f":
                 if len(current[-1]) > 0:
                     current[-1] = current[-1][:-1]
                 else:
@@ -149,14 +156,48 @@ def run(target: list[str]) -> TypingResult:
                 else:
                     continue
 
+def menu():
+    tab = 0
+    tabs = ["Type", "Settings", "Data"]
 
+    space = 50
+    space_without_separators = space + 1 - len(tabs)
+    extra_space = space_without_separators - sum(len(t) for t in tabs)
+    extra_space_per_tab = int(extra_space / len(tabs))
+    leftover_space = extra_space - extra_space_per_tab * len(tabs)
+
+    while True:
+        move(0, 0)
+        print_f(compose_colour(bg=100) + "┌" + "┬".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┐")
+        print_f(compose_colour(bg=100) + "│" + (compose_colour(bg=100) + "│").join(compose_colour(bg=44 if i == tab else 100) + t.center(len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + compose_colour(bg=100) + "│")
+        print_f(compose_colour(bg=100) + "├" + "┴".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┤")
+
+        key = getkey()
+        # for c in key:
+        #     print(hex(ord(c)))
+        # return
+        match key:
+            case "\x09":
+                tab += 1
+                tab %= len(tabs)
+            case "\x1b\x5b\x5a":
+                tab -= 1
+                tab %= len(tabs)
+            case _:
+                pass
+
+    # print(Format.END)
+
+# WORDS = ["e"]
 WORDS = ["print", "hello", "party", "dance", "sing", "music", "gym", "programming"]
 
 if __name__ == "__main__":
+    menu()
+else:
     init()
     words = [
             random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
-            for i in range(10)
+            for i in range(100)
         ]
     result = run(
         words
