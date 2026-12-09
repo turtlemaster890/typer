@@ -1,8 +1,9 @@
 import os
 import random
+import re
 import time
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
-import time
 
 from colorama import init
 from getkey import getkey
@@ -24,10 +25,61 @@ def print_f(*args, **kwargs):
 
 
 def move(x: int, y: int):
-    print(f"\033[{y};{x}H")
+    print(f"\x1b[{y};{x}H")
 
 def compose_colour(style: str | int = "", fg: str | int = "", bg: str | int = ""):
     return f"\x1b[{style};{fg};{bg}m"
+
+
+class StyledString(str):
+    _ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+    @property
+    def parts(self) -> list[str]:
+        tokens: list[str] = []
+        pos = 0
+        for match in self._ANSI_RE.finditer(self):
+            if match.start() > pos:
+                tokens.extend(str(self)[pos : match.start()])
+            tokens.append(match.group(0))
+            pos = match.end()
+        if pos < len(self):
+            tokens.extend(self[pos:])
+        return tokens
+
+    @property
+    def plain(self) -> str:
+        return self._ANSI_RE.sub("", self)
+
+    def __len__(self) -> int:
+        return len(self.plain)
+
+    def ljust(self, width: int, fillchar: str = " ") -> str:
+        o = ""
+        i = 0
+        for token in self.parts:
+            if i >= width:
+                continue
+            o += token
+            if len(token) <= 1:
+                i += 1
+        if len(o) < width:
+            o += fillchar * (width - i)
+        return o
+
+    def __getitem__(self, index) -> str:
+        if isinstance(index, slice):
+            o = ""
+            i = 0
+            for token in self.parts:
+                indices = index.indices(len(self))
+                if indices[0] <= i < indices[1]:
+                    o += token
+                if len(token) <= 1:
+                    i += 1
+            return o
+        if isinstance(index, int):
+            return self.plain[index]
 
 
 @dataclass
@@ -143,22 +195,59 @@ def run(target: list[str]) -> TypingResult:
                 if current[-1] != "":
                     current.append("")
 
+            case _ if len(key) <= 1 and key.isalpha():
+                current[-1] += key
+                if start == -1:
+                    start = time.time_ns()
+                presses += 1
+                if len(current[-1]) > len(target[len(current) - 1]) or current[-1][-1] == target[len(current) - 1][len(current[-1]) - 1]:
+                    correct += 1
             case _:
-                if len(key) > 1:
-                    continue
-                if ord("A") <= ord(key) <= ord("z"):
-                    current[-1] += key
-                    if start == -1:
-                        start = time.time_ns()
-                    presses += 1
-                    if len(current[-1]) > len(target[len(current) - 1]) or current[-1][-1] == target[len(current) - 1][len(current[-1]) - 1]:
-                        correct += 1
-                else:
-                    continue
+                # if len(key) > 1:
+                #     continue
+                # if ord("A") <= ord(key) <= ord("z"):
+                #     current[-1] += key
+                #     if start == -1:
+                #         start = time.time_ns()
+                #     presses += 1
+                #     if len(current[-1]) > len(target[len(current) - 1]) or current[-1][-1] == target[len(current) - 1][len(current[-1]) - 1]:
+                #         correct += 1
+                # else:
+                #     continue
+                pass
+
+
+class Tab(ABC):
+    def __init__(self, name: str):
+        self.name = StyledString(name)
+
+    @abstractmethod
+    def output(self, width: int, height: int) -> list[str]: ...
+
+    @abstractmethod
+    def input(self, key: str) -> None: ...
+
+    def __len__(self) -> int:
+        return len(self.name)
+
+    def __str__(self) -> str:
+        return self.name
+
+class SettingsTab(Tab):
+    def __init__(self):
+        super().__init__("Settings")
+        self._o = [""]
+
+    def output(self, width: int, height: int) -> list[str]:
+        return self._o.copy()
+
+    def input(self, key: str) -> None:
+        self._o[-1] += repr(key)[1:-1]
+
 
 def menu():
     tab = 0
-    tabs = ["Type", "Settings", "Data"]
+    tabs: list[Tab | str] = ["Type", SettingsTab(), "Data"]
 
     space = 50
     space_without_separators = space + 1 - len(tabs)
@@ -166,16 +255,33 @@ def menu():
     extra_space_per_tab = int(extra_space / len(tabs))
     leftover_space = extra_space - extra_space_per_tab * len(tabs)
 
+    width = space
+    height = 10
+
     while True:
-        move(0, 0)
-        print_f(compose_colour(bg=100) + "┌" + "┬".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┐")
-        print_f(compose_colour(bg=100) + "│" + (compose_colour(bg=100) + "│").join(compose_colour(bg=44 if i == tab else 100) + t.center(len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + compose_colour(bg=100) + "│")
-        print_f(compose_colour(bg=100) + "├" + "┴".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┤")
+        # move(0, 0)
+        print("\x1bc")
+        print(compose_colour(bg=100) + "┌" + "┬".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┐")
+        print(compose_colour(bg=100) + "│" + (compose_colour(bg=100) + "│").join(compose_colour(bg=44 if i == tab else 100) + str(t).center(len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + compose_colour(bg=100) + "│")
+        print(compose_colour(bg=100) + "├" + "┴".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┤")
+
+        current_tab = tabs[tab]
+        
+        if isinstance(current_tab, Tab):
+            output = current_tab.output(width, height)
+            if len(output) < height:
+                output.extend("" for _ in range(height - len(output)))
+        else:
+            output = ["" for _ in range(height)]
+
+        for line in output:
+            print(compose_colour(bg=100) + "│" + line[:width].ljust(width) + compose_colour(bg=100) + "│")
+        
+        print(compose_colour(bg=100) + "└" + "─" * width + "┘")
+
 
         key = getkey()
-        # for c in key:
-        #     print(hex(ord(c)))
-        # return
+        
         match key:
             case "\x09":
                 tab += 1
@@ -183,29 +289,36 @@ def menu():
             case "\x1b\x5b\x5a":
                 tab -= 1
                 tab %= len(tabs)
+            case _ if isinstance(current_tab, Tab):
+                current_tab.input(key)
             case _:
                 pass
+
 
     # print(Format.END)
 
 # WORDS = ["e"]
 WORDS = ["print", "hello", "party", "dance", "sing", "music", "gym", "programming"]
+try:
+    if __name__ == "__main__":
+        init(autoreset=True)
+        print("\x1bc")
+        
+        menu()
 
-if __name__ == "__main__":
-    menu()
-else:
-    init()
-    words = [
-            random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
-            for i in range(100)
-        ]
-    result = run(
-        words
-    )
-    seconds = result.time / 1000000000
-    raw = len(words) / seconds * 60
-    if result.errorPercentage:
-        wpm = raw * result.errorPercentage
-    else:
-        wpm = raw
-    print(f"Test complete in {result.time / 1000000000}s, wpm {wpm} (raw {raw})")
+        # words = [
+        #         random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
+        #         for i in range(100)
+        #     ]
+        # result = run(
+        #     words
+        # )
+        # seconds = result.time / 1000000000
+        # raw = len(words) / seconds * 60
+        # if result.errorPercentage:
+        #     wpm = raw * result.errorPercentage
+        # else:
+        #     wpm = raw
+        # print(f"Test complete in {result.time / 1000000000}s, wpm {wpm} (raw {raw})")
+except KeyboardInterrupt:
+    pass
