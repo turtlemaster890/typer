@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from colorama import init
 from getkey import getkey
 
+BACKGROUND_COLOUR = 100
+
 
 class Format:
     END = "\x1b[0m"
@@ -44,7 +46,7 @@ class StyledString(str):
             tokens.append(match.group(0))
             pos = match.end()
         if pos < len(self):
-            tokens.extend(self[pos:])
+            tokens.extend(str(self)[pos:])
         return tokens
 
     @property
@@ -55,29 +57,39 @@ class StyledString(str):
         return len(self.plain)
 
     def ljust(self, width: int, fillchar: str = " ") -> str:
-        o = ""
-        i = 0
+        if width <= 0:
+            return ""
+        fill_unit = fillchar[0] if fillchar else " "
+        out: list[str] = []
+        visible_len = 0
+
         for token in self.parts:
-            if i >= width:
-                continue
-            o += token
-            if len(token) <= 1:
-                i += 1
-        if len(o) < width:
-            o += fillchar * (width - i)
-        return o
+            if len(token) > 1:
+                out.append(token)
+            elif visible_len < width:
+                out.append(token)
+                visible_len += 1
+
+        if visible_len < width:
+            out.append(fill_unit * (width - visible_len))
+
+        return "".join(out)
 
     def __getitem__(self, index) -> str:
         if isinstance(index, slice):
-            o = ""
-            i = 0
+            start, stop, step = index.indices(len(self))
+            if step != 1:
+                return self.plain[index]
+            out: list[str] = []
+            visible_idx = 0
             for token in self.parts:
-                indices = index.indices(len(self))
-                if indices[0] <= i < indices[1]:
-                    o += token
-                if len(token) <= 1:
-                    i += 1
-            return o
+                if len(token) > 1:
+                    out.append(token)
+                else:
+                    if start <= visible_idx < stop:
+                        out.append(token)
+                    visible_idx += 1
+            return StyledString("".join(out))
         if isinstance(index, int):
             return self.plain[index]
 
@@ -233,16 +245,93 @@ class Tab(ABC):
     def __str__(self) -> str:
         return self.name
 
+class BackgroundsTab(Tab):
+    def __init__(self):
+        super().__init__("Backgrounds")
+        self.width = -1
+        self.colours = list(range(40, 48)) + list(range(100, 108))
+        self.selected_colour = 0
+
+    def output(self, width: int, height: int) -> list[str]:
+        self.width = width
+        # return ["Backgrounds tab"]
+        colours_per_row = width // 4
+        output = []
+        for i, colour in enumerate(self.colours):
+            if i % colours_per_row == 0:
+                output.append("")
+            output[-1] += (compose_colour(bg=BACKGROUND_COLOUR) + ("[" if i == self.selected_colour else " ") + compose_colour(bg=colour) + "  " + compose_colour(bg=BACKGROUND_COLOUR) + ("]" if i == self.selected_colour else " "))
+        return [StyledString(line) for line in output]
+
+    def input(self, key: str) -> None:
+        if self.width == -1:
+            return
+        match key:
+            case "\x1b[A":
+                self.selected_colour -= self.width // 4
+                self.selected_colour %= len(self.colours)
+            case "\x1b[B":
+                self.selected_colour += self.width // 4
+                self.selected_colour %= len(self.colours)
+            case "\x1b[C":
+                self.selected_colour += 1
+                self.selected_colour %= len(self.colours)
+            case "\x1b[D":
+                self.selected_colour += -1
+                self.selected_colour %= len(self.colours)
+            case "\n" | "\r":
+                global BACKGROUND_COLOUR
+                BACKGROUND_COLOUR = self.colours[self.selected_colour]
+
 class SettingsTab(Tab):
     def __init__(self):
         super().__init__("Settings")
         self._o = [""]
+        self.submenus: list[list[Tab]] = [[BackgroundsTab()]]
+        self.submenu_position = [0, 0]
+        self.current_submenu: Tab | None = None
 
     def output(self, width: int, height: int) -> list[str]:
-        return self._o.copy()
+        # return self._o.copy()
+        # return []
+        if self.current_submenu is None:
+            output = []
+            for i, row in enumerate(self.submenus):
+                for j, submenu in enumerate(row):
+                    if i == self.submenu_position[0] and j == self.submenu_position[1]:
+                        output.append(StyledString(compose_colour(bg=44) + str(submenu)))
+                    else:
+                        output.append(StyledString(str(submenu)))
 
+            return output
+        return self.current_submenu.output(width, height)
     def input(self, key: str) -> None:
-        self._o[-1] += repr(key)[1:-1]
+        # self._o[-1] += repr(key)[1:-1]
+        # return
+        if self.current_submenu is None:
+            match key:
+                case "\x1b[A":
+                    self.submenu_position[0] -= 1
+                    self.submenu_position[0] %= len(self.submenus)
+                case "\x1b[B":
+                    self.submenu_position[0] += 1
+                    self.submenu_position[0] %= len(self.submenus)
+                case "\x1b[C":
+                    self.submenu_position[1] += 1
+                    self.submenu_position[1] %= len(self.submenus[self.submenu_position[0]])
+                case "\x1b[D":
+                    self.submenu_position[1] -= 1
+                    self.submenu_position[1] %= len(self.submenus[self.submenu_position[0]])
+                case "\n" | "\r":
+                    self.current_submenu = self.submenus[self.submenu_position[0]][self.submenu_position[1]]
+                case _:
+                    pass
+        else:
+            if key == "\x1b":
+                self.current_submenu = None
+                return
+            self.current_submenu.input(key)
+                    
 
 
 def menu():
@@ -261,9 +350,9 @@ def menu():
     while True:
         # move(0, 0)
         print("\x1bc")
-        print(compose_colour(bg=100) + "┌" + "┬".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┐")
-        print(compose_colour(bg=100) + "│" + (compose_colour(bg=100) + "│").join(compose_colour(bg=44 if i == tab else 100) + str(t).center(len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + compose_colour(bg=100) + "│")
-        print(compose_colour(bg=100) + "├" + "┴".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┤")
+        print(compose_colour(bg=BACKGROUND_COLOUR) + "┌" + "┬".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┐")
+        print(compose_colour(bg=BACKGROUND_COLOUR) + "│" + (compose_colour(bg=BACKGROUND_COLOUR) + "│").join(compose_colour(bg=44 if i == tab else BACKGROUND_COLOUR) + str(t).center(len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + compose_colour(bg=BACKGROUND_COLOUR) + "│")
+        print(compose_colour(bg=BACKGROUND_COLOUR) + "├" + "┴".join("─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0)) for i, t in enumerate(tabs)) + "┤")
 
         current_tab = tabs[tab]
         
@@ -275,9 +364,9 @@ def menu():
             output = ["" for _ in range(height)]
 
         for line in output:
-            print(compose_colour(bg=100) + "│" + line[:width].ljust(width) + compose_colour(bg=100) + "│")
+            print(compose_colour(bg=BACKGROUND_COLOUR) + "│" + line[:width].ljust(width) + compose_colour(bg=BACKGROUND_COLOUR) + "│")
         
-        print(compose_colour(bg=100) + "└" + "─" * width + "┘")
+        print(compose_colour(bg=BACKGROUND_COLOUR) + "└" + "─" * width + "┘")
 
 
         key = getkey()
