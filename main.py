@@ -255,9 +255,9 @@ class Tab(ABC):
         return self.name
 
 
-class BackgroundsTab(Tab):
+class StylesTab(Tab):
     def __init__(self):
-        super().__init__("Backgrounds")
+        super().__init__("Styles")
         self.width = -1
         # self.colours = list(range(40, 48)) + list(range(100, 108))
         self.colours: list[tuple[int | str, int | str]] = [
@@ -266,6 +266,7 @@ class BackgroundsTab(Tab):
             (40, 41),
             ("48;5;111", "48;5;9"),
             ("48;5;241", "48;5;250"),
+            ("48;5;16", "48;5;231")
         ]
         self.selected_colour = 0
 
@@ -325,8 +326,8 @@ class SettingsTab(Tab):
     def __init__(self):
         super().__init__("Settings")
         self._o = [""]
-        self.submenus: list[list[Tab]] = [[BackgroundsTab()]]
-        self.submenu_position = [0, 0]
+        self.submenus: list[Tab] = [StylesTab()]
+        self.submenu_position = 0
         self.current_submenu: Tab | None = None
 
     def output(self, width: int, height: int) -> list[StyledString] | list[str]:
@@ -334,18 +335,17 @@ class SettingsTab(Tab):
         # return []
         if self.current_submenu is None:
             output = []
-            for i, row in enumerate(self.submenus):
-                for j, submenu in enumerate(row):
-                    if i == self.submenu_position[0] and j == self.submenu_position[1]:
-                        output.append(
-                            StyledString(
-                                compose_colour(bg=ACCENT_COLOUR)
+            for i, submenu in enumerate(self.submenus):
+                if i == self.submenu_position:
+                    output.append(
+                        StyledString(
+                            compose_colour(bg=ACCENT_COLOUR)
                                 + str(submenu)
                                 + compose_colour(bg=BACKGROUND_COLOUR)
                             )
                         )
-                    else:
-                        output.append(StyledString(str(submenu)))
+                else:
+                    output.append(StyledString(str(submenu)))
 
             return output
         return self.current_submenu.output(width, height)
@@ -356,25 +356,13 @@ class SettingsTab(Tab):
         if self.current_submenu is None:
             match key:
                 case "\x1b[A":
-                    self.submenu_position[0] -= 1
-                    self.submenu_position[0] %= len(self.submenus)
+                    self.submenu_position -= 1
+                    self.submenu_position %= len(self.submenus)
                 case "\x1b[B":
-                    self.submenu_position[0] += 1
-                    self.submenu_position[0] %= len(self.submenus)
-                case "\x1b[C":
-                    self.submenu_position[1] += 1
-                    self.submenu_position[1] %= len(
-                        self.submenus[self.submenu_position[0]]
-                    )
-                case "\x1b[D":
-                    self.submenu_position[1] -= 1
-                    self.submenu_position[1] %= len(
-                        self.submenus[self.submenu_position[0]]
-                    )
+                    self.submenu_position += 1
+                    self.submenu_position %= len(self.submenus)
                 case "\n" | "\r":
-                    self.current_submenu = self.submenus[self.submenu_position[0]][
-                        self.submenu_position[1]
-                    ]
+                    self.current_submenu = self.submenus[self.submenu_position]
                 case _:
                     pass
         else:
