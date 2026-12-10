@@ -116,9 +116,10 @@ def run(target: list[str]) -> TypingResult:
     presses = 0
     correct = 0
     while True:
-        move(0, 0)
-        print(" " * 1000)
-        move(0, 0)
+        # move(0, 0)
+        # print(" " * 1000)
+        # move(0, 0)
+        print("\x1bc")
 
         for i, word in enumerate(current):
             if i != 0:
@@ -386,12 +387,147 @@ class SettingsTab(Tab):
 class TypeTab(Tab):
     def __init__(self):
         super().__init__("Type")
+        self._reset(["Hi", "there"])
+
+    def _reset(self, target_sentence: list[str] | None = None):
+        self.target_sentence: list[str] = (
+            target_sentence if target_sentence is not None else []
+        )
+        self.current_sentence: list[str] = [""]
+        self.start_time = -1
+        self.keypresses = 0
+        self.correct = 0
+
+    def _make_sentence(self) -> StyledString:
+        output = ""
+        for i, word in enumerate(self.current_sentence):
+            if i != 0:
+                output += (
+                    compose_colour(1, 30, bg=BACKGROUND_COLOUR)
+                    + " "
+                    + compose_colour(1, 0, bg=BACKGROUND_COLOUR)
+                )
+            if i >= len(self.target_sentence):
+                if i == len(self.current_sentence) - 1:
+                    if len(word) > 0:
+                        output += word + compose_colour(bg=ACCENT_COLOUR) + " "
+                    else:
+                        output += compose_colour(bg=ACCENT_COLOUR) + " "
+                else:
+                    output += word
+            else:
+                if not self.target_sentence[i].startswith(word) or (
+                    self.target_sentence[i] != word
+                    and i + 1 != len(self.current_sentence)
+                ):
+                    output += Format.UNDERLINE
+                for j, c in enumerate(word):
+                    if j < len(self.target_sentence[i]):
+                        if self.target_sentence[i][j] == c:
+                            colour = compose_colour(1, 37, bg=BACKGROUND_COLOUR)
+                        else:
+                            colour = compose_colour(1, 31, bg=BACKGROUND_COLOUR)
+                    else:
+                        colour = compose_colour(2, 31, bg=BACKGROUND_COLOUR)
+                    output += colour + c
+                rest = len(self.target_sentence[i]) - len(word)
+                if rest > 0:
+                    for j, c in enumerate(
+                        self.target_sentence[i][len(self.target_sentence[i]) - rest :]
+                    ):
+                        if j == 0 and len(self.current_sentence) == i + 1:
+                            bg = ACCENT_COLOUR
+                        else:
+                            bg = BACKGROUND_COLOUR
+                        output += compose_colour(bg=bg) + c
+                if not self.target_sentence[i].startswith(word) or (
+                    self.target_sentence[i] != word
+                    and i + 1 != len(self.current_sentence)
+                ):
+                    output += compose_colour(BACKGROUND_COLOUR)
+            if (
+                i == len(self.target_sentence) - 1
+                and word == self.target_sentence[-1]
+                and len(self.target_sentence) - len(self.current_sentence) == 0
+            ):
+                output += "WIN"
+            elif (
+                i == len(self.target_sentence) - 1
+                and len(self.target_sentence) - len(self.current_sentence) == 0
+                and len(word) >= len(self.target_sentence[-1])
+            ):
+                output += compose_colour(bg=ACCENT_COLOUR) + " "
+            output += compose_colour(bg=BACKGROUND_COLOUR)
+            rest = len(self.target_sentence) - len(self.current_sentence)
+            if rest > 0:
+                for j, word in enumerate(
+                    self.target_sentence[len(self.target_sentence) - rest :]
+                ):
+                    if j == 0 and len(self.current_sentence[-1]) >= len(
+                        self.target_sentence[j + len(self.current_sentence) - 1]
+                    ):
+                        background = ACCENT_COLOUR
+                    else:
+                        background = BACKGROUND_COLOUR
+                    output += compose_colour(bg=background) + " "
+                    for c in word:
+                        output += compose_colour(bg=BACKGROUND_COLOUR) + c
+            output += compose_colour(bg=BACKGROUND_COLOUR)
+
+        return StyledString(output)
 
     def output(self, width: int, height: int) -> list[StyledString] | list[str]:
-        return []
+        return [self._make_sentence()]
 
     def input(self, key: str) -> None:
-        pass
+        # for c in key:
+        #     print(hex(ord(c)))
+        # raise SystemExit
+        match key:
+            case "\x08" | "\x7f":
+                if len(self.current_sentence[-1]) > 0:
+                    self.current_sentence[-1] = self.current_sentence[-1][:-1]
+                else:
+                    if len(self.current_sentence) <= 1:
+                        pass
+                    elif (
+                        len(self.current_sentence) > len(self.target_sentence) + 1
+                        or self.target_sentence[len(self.current_sentence) - 2]
+                        != self.current_sentence[-2]
+                    ):
+                        self.current_sentence.pop()
+
+            case "\x17" | "\xe0\x53":
+                if len(self.current_sentence[-1]) > 0:
+                    self.current_sentence[-1] = ""
+                else:
+                    if len(self.current_sentence) <= 1:
+                        pass
+                    elif (
+                        len(self.current_sentence) > len(self.target_sentence) + 1
+                        or self.target_sentence[len(self.current_sentence) - 2]
+                        != self.current_sentence[-2]
+                    ):
+                        self.current_sentence.pop()
+
+            case " ":
+                if self.current_sentence[-1] != "":
+                    self.current_sentence.append("")
+
+            case _ if len(key) <= 1 and key.isalpha():
+                self.current_sentence[-1] += key
+                if self.start_time == -1:
+                    self.start_time = time.time_ns()
+                self.keypresses += 1
+                if len(self.current_sentence) > len(self.target_sentence) or (
+                    len(self.current_sentence[-1])
+                    > len(self.target_sentence[len(self.current_sentence) - 1])
+                    or self.current_sentence[-1][-1]
+                    == self.target_sentence[len(self.current_sentence) - 1][
+                        len(self.current_sentence[-1]) - 1
+                    ]
+                ):
+                    self.correct += 1
 
 
 def menu():
