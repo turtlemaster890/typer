@@ -5,6 +5,7 @@ import re
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from threading import Thread
 
 from colorama import init
 from getkey import getkey, keys
@@ -12,6 +13,111 @@ from getkey import getkey, keys
 BACKGROUND_COLOUR: str | int = 100
 ACCENT_COLOUR: str | int = 44
 
+
+WORD_SETS = {
+    "Default": [
+        "the",
+        "print",
+        "hello",
+        "party",
+        "dance",
+        "sing",
+        "music",
+        "perform",
+        "gym",
+        "programming",
+        "python",
+        "mathematics",
+        "science",
+        "computer",
+        "keyboard",
+        "monitor"
+    ],
+    "High Frequency": [
+        "the",
+        "be",
+        "to",
+        "of",
+        "and",
+        "a",
+        "in",
+        "that",
+        "have",
+        "it",
+        "for",
+        "not",
+        "on",
+        "with",
+        "he",
+        "as",
+        "you",
+        "do",
+        "at",
+        "this",
+        "but",
+        "his",
+        "by",
+        "from",
+        "they",
+        "we",
+        "say",
+        "her",
+        "she",
+        "or",
+        "an",
+        "will",
+        "my",
+        "one",
+        "all",
+        "would",
+        "there",
+        "their",
+        "what",
+        "so",
+        "up",
+        "out",
+        "if",
+        "about",
+        "who",
+        "get",
+        "which",
+        "go",
+        "me",
+        "when",
+        "make",
+        "can",
+        "like",
+        "time",
+        "no",
+        "just",
+        "him",
+        "know",
+        "take",
+        "people",
+        "into",
+        "year",
+        "your",
+        "good",
+        "some",
+        "could",
+        "them",
+        "see",
+    ],
+    "Hard": [
+        "antidisestablishmentarianism",
+        "floccinaucinihilipilification",
+        "pneumonoultramicroscopicsilicovolcanoconiosis",
+        "supercalifragilisticexpialidocious",
+        "hippopotomonstrosesquipedaliophobia",
+        "thyroparathyroidectomized",
+        "psychoneuroendocrinological",
+        "hepaticocholangiogastrostomy",
+        "spectrophotofluorometrically",
+        "pseudopseudohypoparathyroidism"
+    ]
+}
+
+WORD_SET = WORD_SETS['Default']
 
 class Format:
     END = "\x1b[0m"
@@ -53,6 +159,9 @@ class StyledString(str):
             tokens.extend(str(self)[pos:])
         return tokens
 
+    # def __str__(self) -> str:
+    #     return "".join(self.parts)
+
     @property
     def plain(self) -> str:
         return self._ANSI_RE.sub("", self)
@@ -60,7 +169,7 @@ class StyledString(str):
     def __len__(self) -> int:
         return len(self.plain)
 
-    def ljust(self, width: int, fillchar: str = " ") -> str:
+    def ljust(self, width: int, fillchar: str = " ") -> StyledString:
         if width <= 0:
             return ""
         fill_unit = fillchar[0] if fillchar else " "
@@ -77,7 +186,7 @@ class StyledString(str):
         if visible_len < width:
             out.append(fill_unit * (width - visible_len))
 
-        return "".join(out)
+        return StyledString("".join(out))
 
     def __getitem__(self, index) -> StyledString:
         if isinstance(index, slice):
@@ -98,11 +207,16 @@ class StyledString(str):
             return StyledString(self.plain[index])
         raise NotImplementedError
 
+    def __add__(self, other) -> StyledString:
+        if isinstance(other, (str, StyledString)):
+            return StyledString(str(self) + str(other))
+        raise NotImplementedError
+
 
 @dataclass
 class TypingResult:
     time: int
-    errorPercentage: float | None = None
+    accuracy: float | None = None
 
 
 def run(target: list[str]) -> TypingResult:
@@ -266,7 +380,8 @@ class StylesTab(Tab):
             (40, 41),
             ("48;5;111", "48;5;9"),
             ("48;5;241", "48;5;250"),
-            ("48;5;16", "48;5;231")
+            ("48;5;16", "48;5;231"),
+            ("48;5;16", "48;5;75")
         ]
         self.selected_colour = 0
 
@@ -321,12 +436,46 @@ class StylesTab(Tab):
                 global BACKGROUND_COLOUR, ACCENT_COLOUR
                 BACKGROUND_COLOUR, ACCENT_COLOUR = self.colours[self.selected_colour]
 
+class WordSetTab(Tab):
+    def __init__(self):
+        super().__init__("Word Sets")
+        self.word_sets = list(WORD_SETS.keys())
+        self.selected_set = 0
+
+    def output(self, width: int, height: int) -> list[StyledString]:
+        output = []
+        for i, word_set in enumerate(self.word_sets):
+            if i == self.selected_set:
+                output.append(
+                    StyledString(
+                        compose_colour(bg=ACCENT_COLOUR)
+                        + word_set
+                        + compose_colour(bg=BACKGROUND_COLOUR)
+                    )
+                )
+            else:
+                output.append(StyledString(word_set))
+        return output
+
+    def input(self, key: str) -> None:
+        match key:
+            case keys.UP:
+                self.selected_set -= 1
+                self.selected_set %= len(self.word_sets)
+            case keys.DOWN:
+                self.selected_set += 1
+                self.selected_set %= len(self.word_sets)
+            case keys.ENTER:
+                global WORD_SET
+                WORD_SET = WORD_SETS[self.word_sets[self.selected_set]]
+
+
 
 class SettingsTab(Tab):
     def __init__(self):
         super().__init__("Settings")
         self._o = [""]
-        self.submenus: list[Tab] = [StylesTab()]
+        self.submenus: list[Tab] = [StylesTab(), WordSetTab()]
         self.submenu_position = 0
         self.current_submenu: Tab | None = None
 
@@ -375,7 +524,7 @@ class SettingsTab(Tab):
 class TypeTab(Tab):
     def __init__(self):
         super().__init__("Type")
-        self._reset(["Hi", "there"])
+        self._reset(random.choices(WORD_SET, k=10))
 
     def _reset(self, target_sentence: list[str] | None = None):
         self.target_sentence: list[str] = (
@@ -385,6 +534,8 @@ class TypeTab(Tab):
         self.start_time = -1
         self.keypresses = 0
         self.correct = 0
+
+        self.result: TypingResult | None = None
 
     def _make_sentence(self) -> StyledString:
         output = ""
@@ -438,7 +589,10 @@ class TypeTab(Tab):
                 and word == self.target_sentence[-1]
                 and len(self.target_sentence) - len(self.current_sentence) == 0
             ):
-                output += "WIN"
+                self.result = TypingResult(
+                    time.time_ns() - self.start_time,
+                    self.correct / self.keypresses if self.keypresses > 0 else None
+                )
             elif (
                 i == len(self.target_sentence) - 1
                 and len(self.target_sentence) - len(self.current_sentence) == 0
@@ -446,32 +600,76 @@ class TypeTab(Tab):
             ):
                 output += compose_colour(bg=ACCENT_COLOUR) + " "
             output += compose_colour(bg=BACKGROUND_COLOUR)
-            rest = len(self.target_sentence) - len(self.current_sentence)
-            if rest > 0:
-                for j, word in enumerate(
-                    self.target_sentence[len(self.target_sentence) - rest :]
-                ):
-                    if j == 0 and len(self.current_sentence[-1]) >= len(
-                        self.target_sentence[j + len(self.current_sentence) - 1]
-                    ):
-                        background = ACCENT_COLOUR
-                    else:
-                        background = BACKGROUND_COLOUR
-                    output += compose_colour(bg=background) + " "
-                    for c in word:
-                        output += compose_colour(bg=BACKGROUND_COLOUR) + c
-            output += compose_colour(bg=BACKGROUND_COLOUR)
+        if len(self.current_sentence) < len(self.target_sentence):
+            remaining = self.target_sentence[len(self.current_sentence) :]
+            for j, word in enumerate(remaining):
+                target_idx = len(self.current_sentence) + j
+                prev_word = self.current_sentence[-1]
+                # Highlight leading space if current word is already complete/past target
+                if j == 0 and len(prev_word) >= len(self.target_sentence[target_idx - 1]):
+                    space_bg = ACCENT_COLOUR
+                else:
+                    space_bg = BACKGROUND_COLOUR
+                output += compose_colour(bg=space_bg) + " "
+                for c in word:
+                    output += compose_colour(bg=BACKGROUND_COLOUR) + c
+        output += compose_colour(bg=BACKGROUND_COLOUR)
 
         return StyledString(output)
 
     def output(self, width: int, height: int) -> list[StyledString] | list[str]:
-        return [self._make_sentence()]
+        if self.result is not None:
+            acc_str = (
+                f"{self.result.accuracy * 100:.2f}%"
+                if self.result.accuracy is not None
+                else "N/A"
+            )
+            return [
+                StyledString(compose_colour(bg=BACKGROUND_COLOUR) + "Test complete!"),
+                StyledString(
+                    compose_colour(bg=BACKGROUND_COLOUR)
+                    + f"Time: {self.result.time / 1_000_000_000:.2f}s"
+                ),
+                StyledString(compose_colour(bg=BACKGROUND_COLOUR) + f"Accuracy: {acc_str}"),
+                StyledString(compose_colour(bg=BACKGROUND_COLOUR) + f"Raw WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60:.2f}"),
+                StyledString(
+                    compose_colour(bg=BACKGROUND_COLOUR) + f"Adjusted WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60 * (self.result.accuracy or 1):.2f}"
+                ),
+                StyledString(
+                    compose_colour(bg=BACKGROUND_COLOUR) + "Press enter to reset."
+                ),
+            ]
+
+        styled = self._make_sentence()
+        lines: list[StyledString] = [StyledString(compose_colour(bg=BACKGROUND_COLOUR))]
+        current_visible = 0
+
+        for token in styled.parts:
+            is_ansi = token.startswith("\x1b[")
+            if is_ansi:
+                lines[-1] = lines[-1] + token
+                continue
+
+            if current_visible + 1 > width:
+                lines[-1] = lines[-1] + compose_colour(bg=BACKGROUND_COLOUR)
+                lines.append(StyledString(compose_colour(bg=BACKGROUND_COLOUR) + token))
+                current_visible = 1
+            else:
+                lines[-1] = lines[-1] + token
+                current_visible += 1
+
+        lines[-1] = lines[-1] + compose_colour(bg=BACKGROUND_COLOUR)
+        return lines[:height]
 
     def input(self, key: str) -> None:
         # for c in key:
         #     print(hex(ord(c)))
         # raise SystemExit
         match key:
+            case keys.ENTER:
+                if self.result is not None:
+                    self._reset(random.choices(WORD_SET, k=10))
+
             case "\x08" | "\x7f":
                 if len(self.current_sentence[-1]) > 0:
                     self.current_sentence[-1] = self.current_sentence[-1][:-1]
@@ -531,60 +729,75 @@ def menu():
     width = space
     height = 10
 
-    while True:
-        # move(0, 0)
-        print("\x1bc")
-        print(
-            compose_colour(bg=BACKGROUND_COLOUR)
-            + "┌"
-            + "┬".join(
-                "─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0))
-                for i, t in enumerate(tabs)
-            )
-            + "┐"
-        )
-        print(
-            compose_colour(bg=BACKGROUND_COLOUR)
-            + "│"
-            + (compose_colour(bg=BACKGROUND_COLOUR) + "│").join(
-                compose_colour(bg=ACCENT_COLOUR if i == tab else BACKGROUND_COLOUR)
-                + str(t).center(
-                    len(t) + extra_space_per_tab + leftover_space * (i == 0)
+    def show():
+        while True:
+            o = ""
+            o += "\x1bc"
+            o += (
+                compose_colour(bg=BACKGROUND_COLOUR)
+                + "┌"
+                + "┬".join(
+                    "─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0))
+                    for i, t in enumerate(tabs)
                 )
-                for i, t in enumerate(tabs)
+                + "┐"
+                + "\n"
             )
-            + compose_colour(bg=BACKGROUND_COLOUR)
-            + "│"
-        )
-        print(
-            compose_colour(bg=BACKGROUND_COLOUR)
-            + "├"
-            + "┴".join(
-                "─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0))
-                for i, t in enumerate(tabs)
-            )
-            + "┤"
-        )
-
-        current_tab = tabs[tab]
-
-        if isinstance(current_tab, Tab):
-            output = current_tab.output(width, height)
-            if len(output) < height:
-                output.extend(["" for _ in range(height - len(output))])  # type: ignore
-        else:
-            output = ["" for _ in range(height)]
-
-        for line in output:
-            print(
+            o += (
                 compose_colour(bg=BACKGROUND_COLOUR)
                 + "│"
-                + line[:width].ljust(width)
+                + (compose_colour(bg=BACKGROUND_COLOUR) + "│").join(
+                    compose_colour(bg=ACCENT_COLOUR if i == tab else BACKGROUND_COLOUR)
+                    + str(t).center(
+                        len(t) + extra_space_per_tab + leftover_space * (i == 0)
+                    )
+                    for i, t in enumerate(tabs)
+                )
                 + compose_colour(bg=BACKGROUND_COLOUR)
                 + "│"
+                + "\n"
+            )
+            o += (
+                compose_colour(bg=BACKGROUND_COLOUR)
+                + "├"
+                + "┴".join(
+                    "─" * (len(t) + extra_space_per_tab + leftover_space * (i == 0))
+                    for i, t in enumerate(tabs)
+                )
+                + "┤"
+                + "\n"
             )
 
-        print(compose_colour(bg=BACKGROUND_COLOUR) + "└" + "─" * width + "┘")
+            current_tab = tabs[tab]
+
+            if isinstance(current_tab, Tab):
+                output = current_tab.output(width, height)
+                if len(output) < height:
+                    output.extend(["" for _ in range(height - len(output))])  # type: ignore
+            else:
+                output = ["" for _ in range(height)]
+
+            for line in output:
+                o += (
+                    compose_colour(bg=BACKGROUND_COLOUR)
+                    + "│"
+                    + line[:width].ljust(width)
+                    + compose_colour(bg=BACKGROUND_COLOUR)
+                    + "│"
+                    + "\n"
+                )
+
+            o += (compose_colour(bg=BACKGROUND_COLOUR) + "└" + "─" * width + "┘" + Format.END)
+
+            print(o)
+            time.sleep(0.05)
+
+    show_thread = Thread(target=show, daemon=True)
+    show_thread.start()
+
+    while True:
+        # move(0, 0)
+        current_tab = tabs[tab]
 
         key = getkey()
         if not isinstance(key, str):
@@ -613,17 +826,17 @@ try:
 
         menu()
 
-        words = [
-            random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
-            for i in range(100)
-        ]
-        result = run(words)
-        seconds = result.time / 1000000000
-        raw = len(words) / seconds * 60
-        if result.errorPercentage:
-            wpm = raw * result.errorPercentage
-        else:
-            wpm = raw
-        print(f"Test complete in {result.time / 1000000000}s, wpm {wpm} (raw {raw})")
+        # words = [
+        #     random.choice(WORDS).capitalize() if i == 0 else random.choice(WORDS)
+        #     for i in range(100)
+        # ]
+        # result = run(words)
+        # seconds = result.time / 1000000000
+        # raw = len(words) / seconds * 60
+        # if result.errorPercentage:
+        #     wpm = raw * result.errorPercentage
+        # else:
+        #     wpm = raw
+        # print(f"Test complete in {result.time / 1000000000}s, wpm {wpm} (raw {raw})")
 except KeyboardInterrupt:
     pass
