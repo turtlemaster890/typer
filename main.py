@@ -555,11 +555,12 @@ class TypeTab(Tab):
                 else:
                     output += word
             else:
+                prefix = ""
                 if not self.target_sentence[i].startswith(word) or (
                     self.target_sentence[i] != word
                     and i + 1 != len(self.current_sentence)
                 ):
-                    output += Format.UNDERLINE
+                    prefix = Format.UNDERLINE
                 for j, c in enumerate(word):
                     if j < len(self.target_sentence[i]):
                         if self.target_sentence[i][j] == c:
@@ -568,7 +569,7 @@ class TypeTab(Tab):
                             colour = compose_colour(1, 31, bg=BACKGROUND_COLOUR)
                     else:
                         colour = compose_colour(2, 31, bg=BACKGROUND_COLOUR)
-                    output += colour + c
+                    output += prefix + colour + c
                 rest = len(self.target_sentence[i]) - len(word)
                 if rest > 0:
                     for j, c in enumerate(
@@ -589,6 +590,10 @@ class TypeTab(Tab):
                 and word == self.target_sentence[-1]
                 and len(self.target_sentence) - len(self.current_sentence) == 0
             ):
+                for j, word in enumerate(self.target_sentence):
+                    for k, char in enumerate(word):
+                        if k >= len(self.current_sentence[j]) or self.current_sentence[j][k] != char:
+                            self.keypresses += 1
                 self.result = TypingResult(
                     time.time_ns() - self.start_time,
                     self.correct / self.keypresses if self.keypresses > 0 else None
@@ -643,16 +648,30 @@ class TypeTab(Tab):
         styled = self._make_sentence()
         lines: list[StyledString] = [StyledString(compose_colour(bg=BACKGROUND_COLOUR))]
         current_visible = 0
+        active_ansi: list[str] = []
 
         for token in styled.parts:
             is_ansi = token.startswith("\x1b[")
             if is_ansi:
+                if token in ("\x1b[0m", Format.RM_UNDERLINE):
+                    active_ansi = [
+                        seq for seq in active_ansi if seq != Format.UNDERLINE
+                    ]
+                    if token == "\x1b[0m":
+                        active_ansi.clear()
+                else:
+                    active_ansi.append(token)
                 lines[-1] = lines[-1] + token
                 continue
 
             if current_visible + 1 > width:
                 lines[-1] = lines[-1] + compose_colour(bg=BACKGROUND_COLOUR)
-                lines.append(StyledString(compose_colour(bg=BACKGROUND_COLOUR) + token))
+                prefix = "".join(active_ansi)
+                lines.append(
+                    StyledString(
+                        compose_colour(bg=BACKGROUND_COLOUR) + prefix + token
+                    )
+                )
                 current_visible = 1
             else:
                 lines[-1] = lines[-1] + token
