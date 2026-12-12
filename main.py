@@ -1,5 +1,4 @@
-from __future__ import annotations
-
+import json
 import random
 import re
 import time
@@ -8,6 +7,7 @@ from dataclasses import dataclass
 from threading import Thread
 from typing import SupportsIndex
 
+import typedload
 from colorama import init
 from getkey import getkey, keys
 
@@ -119,6 +119,7 @@ WORD_SETS = {
 }
 
 WORD_SET = WORD_SETS["Default"]
+WORD_SET_NAME = "Default"
 
 
 class Format:
@@ -171,7 +172,7 @@ class StyledString(str):
     def __len__(self) -> int:
         return len(self.plain)
 
-    def ljust(self, width: SupportsIndex, fillchar: str = " ") -> StyledString:
+    def ljust(self, width: SupportsIndex, fillchar: str = " ") -> "StyledString":
         width = width.__index__()
         if width <= 0:
             return StyledString("")
@@ -191,7 +192,7 @@ class StyledString(str):
 
         return StyledString("".join(out))
 
-    def __getitem__(self, index) -> StyledString:
+    def __getitem__(self, index) -> "StyledString":
         if isinstance(index, slice):
             start, stop, step = index.indices(len(self))
             if step != 1:
@@ -210,7 +211,7 @@ class StyledString(str):
             return StyledString(self.plain[index])
         raise NotImplementedError
 
-    def __add__(self, other) -> StyledString:
+    def __add__(self, other) -> "StyledString":
         if isinstance(other, (str, StyledString)):
             return StyledString(str(self) + str(other))
         raise NotImplementedError
@@ -219,7 +220,7 @@ class StyledString(str):
 @dataclass
 class TypingResult:
     time: int
-    accuracy: float | None = None
+    accuracy: float
 
 
 def run(target: list[str]) -> TypingResult:
@@ -365,6 +366,8 @@ class Tab(ABC):
     @abstractmethod
     def input(self, key: str) -> None: ...
 
+    def on_open(self) -> None: ...
+
     def __len__(self) -> int:
         return len(self.name)
 
@@ -471,8 +474,9 @@ class WordSetTab(Tab):
                 self.selected_set += 1
                 self.selected_set %= len(self.word_sets)
             case keys.ENTER:
-                global WORD_SET
+                global WORD_SET, WORD_SET_NAME
                 WORD_SET = WORD_SETS[self.word_sets[self.selected_set]]
+                WORD_SET_NAME = self.word_sets[self.selected_set]
 
 
 class SettingsTab(Tab):
@@ -508,13 +512,13 @@ class SettingsTab(Tab):
         # return
         if self.current_submenu is None:
             match key:
-                case "\x1b[A":
+                case keys.UP:
                     self.submenu_position -= 1
                     self.submenu_position %= len(self.submenus)
-                case "\x1b[B":
+                case keys.DOWN:
                     self.submenu_position += 1
                     self.submenu_position %= len(self.submenus)
-                case "\n" | "\r":
+                case keys.ENTER:
                     self.current_submenu = self.submenus[self.submenu_position]
                 case _:
                     pass
@@ -540,6 +544,9 @@ class TypeTab(Tab):
         self.correct = 0
 
         self.result: TypingResult | None = None
+
+    def on_open(self) -> None:
+        self._reset(random.choices(WORD_SET, k=10))
 
     def _make_sentence(self) -> StyledString:
         output = ""
@@ -603,8 +610,30 @@ class TypeTab(Tab):
                             self.keypresses += 1
                 self.result = TypingResult(
                     time.time_ns() - self.start_time,
-                    self.correct / self.keypresses if self.keypresses > 0 else None,
+                    self.correct / self.keypresses if self.keypresses > 0 else 1,
                 )
+                wpm = (
+                    len(self.target_sentence)
+                    / (self.result.time / 1_000_000_000)
+                    * 60
+                    * self.result.accuracy
+                )
+                try:
+                    with open("typer_stats.json", "r") as f:
+                        data = typedload.load(json.load(f), Stats)
+                except (FileNotFoundError, json.JSONDecodeError):
+                    data = Stats([])
+                data.sessions.append(
+                    Session(
+                        word_set=WORD_SET_NAME,
+                        timestamp=time.time_ns(),
+                        result=self.result,
+                        wpm=wpm,
+                    )
+                )
+                # print(data)
+                with open("typer_stats.json", "w") as f:
+                    json.dump(typedload.dump(data), f, indent=4)
             elif (
                 i == len(self.target_sentence) - 1
                 and len(self.target_sentence) - len(self.current_sentence) == 0
@@ -748,9 +777,74 @@ class TypeTab(Tab):
                     self.correct += 1
 
 
+@dataclass
+class Session:
+    word_set: str
+    timestamp: int
+    wpm: float
+    result: TypingResult
+
+
+@dataclass
+class Stats:
+    sessions: list[Session]
+    average_wpm: float | None = None
+    best_wpm: float | None = None
+    average_accuracy: float | None = None
+
+
+class DataTab(Tab):
+    stat_file: str = "typer_stats.json"
+
+    def __init__(self):
+        self.data: Stats = Stats([])
+        super().__init__("Data")
+
+    def on_open(self) -> None:
+        try:
+            with open(self.stat_file, "r") as f:
+                self.data = typedload.load(json.load(f), Stats)
+        except (FileNotFoundError, json.JSONDecodeError):
+            return
+
+        total_wpm = sum(s.wpm for s in self.data.sessions)
+
+        self.data.average_wpm = total_wpm / len(self.data.sessions)
+
+        self.data.best_wpm = max(s.wpm for s in self.data.sessions)
+
+        total_accuracy = sum(s.result.accuracy for s in self.data.sessions)
+
+        self.data.average_accuracy = total_accuracy / len(self.data.sessions)
+
+        self.data.sessions.sort(key=lambda s: s.timestamp, reverse=True)
+
+    def output(self, width: int, height: int) -> list[StyledString]:
+        if len(self.data.sessions) == 0:
+            return []
+        output: list[StyledString] = []
+        current = StyledString()
+        sessions = self.data.sessions
+        recent_sessions = sessions[: min(50, len(sessions))]
+        max_wpm = max(session.wpm for session in recent_sessions)
+        for session in recent_sessions[::-1]:
+            percentage = session.wpm / max_wpm  # from 0 - 1
+            box_size = int(percentage * 8 + 0.5)  # from 0 - 8?
+
+            current += StyledString(chr(int(f"258{box_size}", 16)))
+
+        # print(recent_sessions, max_wpm, current)
+        # raise SystemExit
+
+        output.append(current)
+        return output
+
+    def input(self, key: str) -> None: ...
+
+
 def menu():
     tab = 0
-    tabs: list[Tab | str] = [TypeTab(), SettingsTab(), "Data"]
+    tabs: list[Tab | str] = [TypeTab(), SettingsTab(), DataTab()]
 
     space = 50
     space_without_separators = space + 1 - len(tabs)
@@ -844,9 +938,14 @@ def menu():
             case "\x09":
                 tab += 1
                 tab %= len(tabs)
+                current_tab = tabs[tab]
+                if isinstance(current_tab, Tab):
+                    current_tab.on_open()
             case "\x1b\x5b\x5a":
                 tab -= 1
                 tab %= len(tabs)
+                if isinstance(current_tab, Tab):
+                    current_tab.on_open()
             case _ if isinstance(current_tab, Tab):
                 current_tab.input(key)
             case _:
