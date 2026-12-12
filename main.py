@@ -32,7 +32,7 @@ WORD_SETS = {
         "science",
         "computer",
         "keyboard",
-        "monitor"
+        "monitor",
     ],
     "High Frequency": [
         "the",
@@ -114,11 +114,12 @@ WORD_SETS = {
         "psychoneuroendocrinological",
         "hepaticocholangiogastrostomy",
         "spectrophotofluorometrically",
-        "pseudopseudohypoparathyroidism"
-    ]
+        "pseudopseudohypoparathyroidism",
+    ],
 }
 
-WORD_SET = WORD_SETS['Default']
+WORD_SET = WORD_SETS["Default"]
+
 
 class Format:
     END = "\x1b[0m"
@@ -383,7 +384,8 @@ class StylesTab(Tab):
             ("48;5;111", "48;5;9"),
             ("48;5;241", "48;5;250"),
             ("48;5;16", "48;5;231"),
-            ("48;5;16", "48;5;75")
+            ("48;5;16", "48;5;75"),
+            ("48;5;74", "48;5;172"),
         ]
         self.selected_colour = 0
 
@@ -438,6 +440,7 @@ class StylesTab(Tab):
                 global BACKGROUND_COLOUR, ACCENT_COLOUR
                 BACKGROUND_COLOUR, ACCENT_COLOUR = self.colours[self.selected_colour]
 
+
 class WordSetTab(Tab):
     def __init__(self):
         super().__init__("Word Sets")
@@ -472,7 +475,6 @@ class WordSetTab(Tab):
                 WORD_SET = WORD_SETS[self.word_sets[self.selected_set]]
 
 
-
 class SettingsTab(Tab):
     def __init__(self):
         super().__init__("Settings")
@@ -491,10 +493,10 @@ class SettingsTab(Tab):
                     output.append(
                         StyledString(
                             compose_colour(bg=ACCENT_COLOUR)
-                                + str(submenu)
-                                + compose_colour(bg=BACKGROUND_COLOUR)
-                            )
+                            + str(submenu)
+                            + compose_colour(bg=BACKGROUND_COLOUR)
                         )
+                    )
                 else:
                     output.append(StyledString(str(submenu)))
 
@@ -594,11 +596,14 @@ class TypeTab(Tab):
             ):
                 for j, word in enumerate(self.target_sentence):
                     for k, char in enumerate(word):
-                        if k >= len(self.current_sentence[j]) or self.current_sentence[j][k] != char:
+                        if (
+                            k >= len(self.current_sentence[j])
+                            or self.current_sentence[j][k] != char
+                        ):
                             self.keypresses += 1
                 self.result = TypingResult(
                     time.time_ns() - self.start_time,
-                    self.correct / self.keypresses if self.keypresses > 0 else None
+                    self.correct / self.keypresses if self.keypresses > 0 else None,
                 )
             elif (
                 i == len(self.target_sentence) - 1
@@ -613,7 +618,9 @@ class TypeTab(Tab):
                 target_idx = len(self.current_sentence) + j
                 prev_word = self.current_sentence[-1]
                 # Highlight leading space if current word is already complete/past target
-                if j == 0 and len(prev_word) >= len(self.target_sentence[target_idx - 1]):
+                if j == 0 and len(prev_word) >= len(
+                    self.target_sentence[target_idx - 1]
+                ):
                     space_bg = ACCENT_COLOUR
                 else:
                     space_bg = BACKGROUND_COLOUR
@@ -637,10 +644,16 @@ class TypeTab(Tab):
                     compose_colour(bg=BACKGROUND_COLOUR)
                     + f"Time: {self.result.time / 1_000_000_000:.2f}s"
                 ),
-                StyledString(compose_colour(bg=BACKGROUND_COLOUR) + f"Accuracy: {acc_str}"),
-                StyledString(compose_colour(bg=BACKGROUND_COLOUR) + f"Raw WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60:.2f}"),
                 StyledString(
-                    compose_colour(bg=BACKGROUND_COLOUR) + f"Adjusted WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60 * (self.result.accuracy or 1):.2f}"
+                    compose_colour(bg=BACKGROUND_COLOUR) + f"Accuracy: {acc_str}"
+                ),
+                StyledString(
+                    compose_colour(bg=BACKGROUND_COLOUR)
+                    + f"Raw WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60:.2f}"
+                ),
+                StyledString(
+                    compose_colour(bg=BACKGROUND_COLOUR)
+                    + f"Adjusted WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60 * (self.result.accuracy or 1):.2f}"
                 ),
                 StyledString(
                     compose_colour(bg=BACKGROUND_COLOUR) + "Press enter to reset."
@@ -670,9 +683,7 @@ class TypeTab(Tab):
                 lines[-1] = lines[-1] + compose_colour(bg=BACKGROUND_COLOUR)
                 prefix = "".join(active_ansi)
                 lines.append(
-                    StyledString(
-                        compose_colour(bg=BACKGROUND_COLOUR) + prefix + token
-                    )
+                    StyledString(compose_colour(bg=BACKGROUND_COLOUR) + prefix + token)
                 )
                 current_visible = 1
             else:
@@ -808,7 +819,13 @@ def menu():
                     + "\n"
                 )
 
-            o += (compose_colour(bg=BACKGROUND_COLOUR) + "└" + "─" * width + "┘" + Format.END)
+            o += (
+                compose_colour(bg=BACKGROUND_COLOUR)
+                + "└"
+                + "─" * width
+                + "┘"
+                + Format.END
+            )
 
             print(o)
             time.sleep(0.05)
