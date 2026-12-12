@@ -6,6 +6,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from threading import Thread
+from typing import SupportsIndex
 
 from colorama import init
 from getkey import getkey, keys
@@ -169,9 +170,10 @@ class StyledString(str):
     def __len__(self) -> int:
         return len(self.plain)
 
-    def ljust(self, width: int, fillchar: str = " ") -> StyledString:
+    def ljust(self, width: SupportsIndex, fillchar: str = " ") -> StyledString:
+        width = width.__index__()
         if width <= 0:
-            return ""
+            return StyledString("")
         fill_unit = fillchar[0] if fillchar else " "
         out: list[str] = []
         visible_len = 0
