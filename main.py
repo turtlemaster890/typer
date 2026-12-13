@@ -227,6 +227,7 @@ class StyledString(str):
 class TypingResult:
     time: int
     accuracy: float
+    wpm: float
 
 
 def run(target: list[str]) -> TypingResult:
@@ -289,7 +290,7 @@ def run(target: list[str]) -> TypingResult:
                     for k, char in enumerate(word):
                         if k >= len(current[j]) or current[j][k] != char:
                             presses += 1
-                return TypingResult(time.time_ns() - start, correct / presses)
+                return TypingResult(time.time_ns() - start, correct / presses, 0)
         print(Format.END, end="")
         print("\x1b[1;30;40m", end="")
         rest = len(target) - len(current)
@@ -337,7 +338,8 @@ def run(target: list[str]) -> TypingResult:
                 if current[-1] != "":
                     current.append("")
 
-            case _ if len(key) <= 1 and key.isalpha():
+            # case _ if len(key) <= 1 and key.isalpha():
+            case _ if len(key) <= 1:
                 current[-1] += key
                 if start == -1:
                     start = time.time_ns()
@@ -622,16 +624,14 @@ class TypeTab(Tab):
                             or self.current_sentence[j][k] != char
                         ):
                             self.keypresses += 1
+                chars_typed = sum(len(word) for word in self.target_sentence)
+                average_words = chars_typed / 5
+                t = time.time_ns() - self.start_time
+                accuracy = self.correct / self.keypresses if self.keypresses > 0 else 1
                 self.result = TypingResult(
-                    time.time_ns() - self.start_time,
-                    self.correct / self.keypresses if self.keypresses > 0 else 1,
+                    t, accuracy, average_words / (t / 1_000_000_000) * 60 * accuracy
                 )
-                wpm = (
-                    len(self.target_sentence)
-                    / (self.result.time / 1_000_000_000)
-                    * 60
-                    * self.result.accuracy
-                )
+                # wpm = average_words / (t / 1_000_000_000) * 60 * accuracy
                 try:
                     with open("typer_stats.json", "r") as f:
                         data = typedload.load(json.load(f), Stats)
@@ -642,7 +642,7 @@ class TypeTab(Tab):
                         word_set=WORD_SET_NAME,
                         timestamp=time.time_ns(),
                         result=self.result,
-                        wpm=wpm,
+                        # wpm=wpm,
                     )
                 )
                 # print(data)
@@ -692,11 +692,11 @@ class TypeTab(Tab):
                 ),
                 StyledString(
                     compose_colour(bg=BACKGROUND_COLOUR)
-                    + f"Raw WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60:.2f}"
+                    + f"Raw WPM: {self.result.wpm / self.result.accuracy:.2f}"
                 ),
                 StyledString(
                     compose_colour(bg=BACKGROUND_COLOUR)
-                    + f"Adjusted WPM: {len(self.target_sentence) / (self.result.time / 1_000_000_000) * 60 * (self.result.accuracy or 1):.2f}"
+                    + f"Adjusted WPM: {self.result.wpm:.2f}"
                 ),
                 StyledString(
                     compose_colour(bg=BACKGROUND_COLOUR) + "Press enter to reset."
@@ -795,7 +795,7 @@ class TypeTab(Tab):
 class Session:
     word_set: str
     timestamp: int
-    wpm: float
+    # wpm: float
     result: TypingResult
 
 
@@ -823,11 +823,11 @@ class DataTab(Tab):
         except (FileNotFoundError, json.JSONDecodeError):
             return
 
-        total_wpm = sum(s.wpm for s in self.data.sessions)
+        total_wpm = sum(s.result.wpm for s in self.data.sessions)
 
         self.data.average_wpm = total_wpm / len(self.data.sessions)
 
-        self.data.best_wpm = max(s.wpm for s in self.data.sessions)
+        self.data.best_wpm = max(s.result.wpm for s in self.data.sessions)
 
         total_accuracy = sum(s.result.accuracy for s in self.data.sessions)
 
@@ -842,13 +842,13 @@ class DataTab(Tab):
         # current = StyledString()
         sessions = self.data.sessions
         recent_sessions = sessions[: min(50, len(sessions))]
-        max_wpm = max(session.wpm for session in recent_sessions)
+        max_wpm = max(session.result.wpm for session in recent_sessions)
         bars = [
             StyledString(int(max_wpm / (self.graph_size - 1) * i)).ljust(3)
             for i in range(self.graph_size)
         ]
         for session_num, session in enumerate(recent_sessions[::-1]):
-            percentage = session.wpm / max_wpm  # from 0 - 1
+            percentage = session.result.wpm / max_wpm  # from 0 - 1
             # box_size = int(percentage * 8 + 0.5)  # from 0 - 8?
             total_size = int(percentage * (self.graph_size * 8) + 0.5)
             filled_bars = total_size // 8
@@ -877,7 +877,7 @@ class DataTab(Tab):
         s = recent_sessions[::-1][self.selected_session]
         output.append(
             StyledString(
-                f"{time.strftime("%c", time.localtime(s.timestamp / 1_000_000_000))} - {int(s.wpm)} WPM"
+                f"{time.strftime("%c", time.localtime(s.timestamp / 1_000_000_000))} - {int(s.result.wpm)} WPM"
             )
         )
         return output
