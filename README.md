@@ -19,7 +19,15 @@ to Funky
 
 <img width="524" height="286" alt="image" src="https://github.com/user-attachments/assets/0e6135c2-9ea0-41fd-80fa-b7288c28ac2c" />
 
-Configurable settings for word sets and number of words in the typing zone
+Switch between different vocabulary sets to type, from high frequency to challenging!
+
+Choose how many words appear in each test
+
+A graph of previous WPM results (up to 50 most recent)
+
+Navigate the whole thing using only your keyboard!
+
+Arrow keys for navigation, tab to switch between the different tabs, esc to exit a settings subtab.
 
 ## Installing
 
@@ -29,3 +37,7 @@ or
 pip install colorama get-key typedload
 python main.py
 ```
+
+#
+
+Made for [HackClub Terra](https://terra.hackclub.com)
