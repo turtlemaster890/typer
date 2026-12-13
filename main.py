@@ -144,7 +144,11 @@ def move(x: int, y: int):
     print(f"\x1b[{y};{x}H")
 
 
-def compose_colour(style: str | int = "0", fg: str | int = TEXT_NORMAL, bg: str | int = BACKGROUND_COLOUR):
+def compose_colour(
+    style: str | int = "0",
+    fg: str | int = TEXT_NORMAL,
+    bg: str | int = BACKGROUND_COLOUR,
+):
     return f"\x1b[{style};{fg};{bg}m"
 
 
@@ -382,7 +386,10 @@ class StylesTab(Tab):
         super().__init__("Styles")
         self.width = -1
         # self.colours = list(range(40, 48)) + list(range(100, 108))
-        self.colours: list[tuple[int | str, int | str] | tuple[int | str, int | str, int | str, int | str]] = [
+        self.colours: list[
+            tuple[int | str, int | str]
+            | tuple[int | str, int | str, int | str, int | str]
+        ] = [
             (100, 44, 39, 93),
             (104, 42, 39, 96),
             (40, 41, 39, 91),
@@ -802,7 +809,7 @@ class Stats:
 
 class DataTab(Tab):
     stat_file: str = "typer_stats.json"
-    graph_size = 5
+    graph_size = 8
 
     def __init__(self):
         self.data: Stats = Stats([])
@@ -836,7 +843,10 @@ class DataTab(Tab):
         sessions = self.data.sessions
         recent_sessions = sessions[: min(50, len(sessions))]
         max_wpm = max(session.wpm for session in recent_sessions)
-        bars = [StyledString(int(max_wpm / (self.graph_size - 1) * i)).ljust(3) for i in range(self.graph_size)]
+        bars = [
+            StyledString(int(max_wpm / (self.graph_size - 1) * i)).ljust(3)
+            for i in range(self.graph_size)
+        ]
         for session_num, session in enumerate(recent_sessions[::-1]):
             percentage = session.wpm / max_wpm  # from 0 - 1
             # box_size = int(percentage * 8 + 0.5)  # from 0 - 8?
@@ -847,18 +857,29 @@ class DataTab(Tab):
 
             for i in range(self.graph_size):
                 if session_num == self.selected_session:
-                    bars[i] += StyledString(compose_colour(fg=TEXT_ACCENT, bg=BACKGROUND_COLOUR))
+                    bars[i] += StyledString(
+                        compose_colour(fg=TEXT_ACCENT, bg=BACKGROUND_COLOUR)
+                    )
                 if i < filled_bars:
                     bars[i] += StyledString("\u2588")
                 elif i == filled_bars and extra != 0:
                     bars[i] += StyledString(chr(int(f"258{extra}", 16)))
                 else:
                     bars[i] += StyledString(" ")
-                bars[i] += StyledString(compose_colour(fg=TEXT_NORMAL, bg=BACKGROUND_COLOUR))
+                bars[i] += StyledString(
+                    compose_colour(fg=TEXT_NORMAL, bg=BACKGROUND_COLOUR)
+                )
 
             # current += StyledString(chr(int(f"258{box_size}", 16)))
 
         output.extend(bars[::-1])
+
+        s = recent_sessions[::-1][self.selected_session]
+        output.append(
+            StyledString(
+                f"{time.strftime("%c", time.localtime(s.timestamp / 1_000_000_000))} - {int(s.wpm)} WPM"
+            )
+        )
         return output
 
     def input(self, key: str) -> None:
