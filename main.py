@@ -13,6 +13,8 @@ from getkey import getkey, keys
 
 BACKGROUND_COLOUR: str | int = 100
 ACCENT_COLOUR: str | int = 44
+TEXT_NORMAL: str | int = 39
+TEXT_ACCENT: str | int = 93
 
 
 WORD_SETS = {
@@ -142,7 +144,7 @@ def move(x: int, y: int):
     print(f"\x1b[{y};{x}H")
 
 
-def compose_colour(style: str | int = "", fg: str | int = "", bg: str | int = ""):
+def compose_colour(style: str | int = "0", fg: str | int = TEXT_NORMAL, bg: str | int = BACKGROUND_COLOUR):
     return f"\x1b[{style};{fg};{bg}m"
 
 
@@ -380,15 +382,15 @@ class StylesTab(Tab):
         super().__init__("Styles")
         self.width = -1
         # self.colours = list(range(40, 48)) + list(range(100, 108))
-        self.colours: list[tuple[int | str, int | str]] = [
-            (100, 44),
-            (104, 42),
-            (40, 41),
-            ("48;5;111", "48;5;9"),
-            ("48;5;241", "48;5;250"),
+        self.colours: list[tuple[int | str, int | str] | tuple[int | str, int | str, int | str, int | str]] = [
+            (100, 44, 39, 93),
+            (104, 42, 39, 96),
+            (40, 41, 39, 91),
+            ("48;5;111", "48;5;9", 39, "38;5;26"),
+            ("48;5;241", "48;5;250", 39, "38;5;236"),
             ("48;5;16", "48;5;231"),
-            ("48;5;16", "48;5;75"),
-            ("48;5;74", "48;5;172"),
+            ("48;5;16", "48;5;75", 39, "38;5;13"),
+            ("48;5;74", "48;5;172", 39, "38;5;166"),
         ]
         self.selected_colour = 0
 
@@ -440,8 +442,13 @@ class StylesTab(Tab):
                 self.selected_colour += -1
                 self.selected_colour %= len(self.colours)
             case keys.ENTER:
-                global BACKGROUND_COLOUR, ACCENT_COLOUR
-                BACKGROUND_COLOUR, ACCENT_COLOUR = self.colours[self.selected_colour]
+                global BACKGROUND_COLOUR, ACCENT_COLOUR, TEXT_NORMAL, TEXT_ACCENT
+                c = self.colours[self.selected_colour]
+                if len(c) == 2:
+                    BACKGROUND_COLOUR, ACCENT_COLOUR = c
+                    TEXT_NORMAL, TEXT_ACCENT = 39, 93
+                else:
+                    BACKGROUND_COLOUR, ACCENT_COLOUR, TEXT_NORMAL, TEXT_ACCENT = c
 
 
 class WordSetTab(Tab):
@@ -800,6 +807,7 @@ class DataTab(Tab):
     def __init__(self):
         self.data: Stats = Stats([])
         super().__init__("Data")
+        self.selected_session = 0
 
     def on_open(self) -> None:
         try:
@@ -829,7 +837,7 @@ class DataTab(Tab):
         recent_sessions = sessions[: min(50, len(sessions))]
         max_wpm = max(session.wpm for session in recent_sessions)
         bars = [StyledString(int(max_wpm / (self.graph_size - 1) * i)).ljust(3) for i in range(self.graph_size)]
-        for session in recent_sessions[::-1]:
+        for session_num, session in enumerate(recent_sessions[::-1]):
             percentage = session.wpm / max_wpm  # from 0 - 1
             # box_size = int(percentage * 8 + 0.5)  # from 0 - 8?
             total_size = int(percentage * (self.graph_size * 8) + 0.5)
@@ -838,20 +846,29 @@ class DataTab(Tab):
             # size = [8] * filled_bars + [extra]
 
             for i in range(self.graph_size):
-                # bars[i] += StyledString(size[i])
+                if session_num == self.selected_session:
+                    bars[i] += StyledString(compose_colour(fg=TEXT_ACCENT, bg=BACKGROUND_COLOUR))
                 if i < filled_bars:
                     bars[i] += StyledString("\u2588")
                 elif i == filled_bars and extra != 0:
                     bars[i] += StyledString(chr(int(f"258{extra}", 16)))
                 else:
                     bars[i] += StyledString(" ")
+                bars[i] += StyledString(compose_colour(fg=TEXT_NORMAL, bg=BACKGROUND_COLOUR))
 
             # current += StyledString(chr(int(f"258{box_size}", 16)))
 
         output.extend(bars[::-1])
         return output
 
-    def input(self, key: str) -> None: ...
+    def input(self, key: str) -> None:
+        match key:
+            case keys.RIGHT:
+                self.selected_session += 1
+                self.selected_session %= min(len(self.data.sessions), 50)
+            case keys.LEFT:
+                self.selected_session -= 1
+                self.selected_session %= min(len(self.data.sessions), 50)
 
 
 def menu():
