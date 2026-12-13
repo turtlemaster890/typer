@@ -795,6 +795,7 @@ class Stats:
 
 class DataTab(Tab):
     stat_file: str = "typer_stats.json"
+    graph_size = 5
 
     def __init__(self):
         self.data: Stats = Stats([])
@@ -823,20 +824,31 @@ class DataTab(Tab):
         if len(self.data.sessions) == 0:
             return []
         output: list[StyledString] = []
-        current = StyledString()
+        # current = StyledString()
         sessions = self.data.sessions
         recent_sessions = sessions[: min(50, len(sessions))]
         max_wpm = max(session.wpm for session in recent_sessions)
+        bars = [StyledString(int(max_wpm / (self.graph_size - 1) * i)).ljust(3) for i in range(self.graph_size)]
         for session in recent_sessions[::-1]:
             percentage = session.wpm / max_wpm  # from 0 - 1
-            box_size = int(percentage * 8 + 0.5)  # from 0 - 8?
+            # box_size = int(percentage * 8 + 0.5)  # from 0 - 8?
+            total_size = int(percentage * (self.graph_size * 8) + 0.5)
+            filled_bars = total_size // 8
+            extra = total_size % 8
+            # size = [8] * filled_bars + [extra]
 
-            current += StyledString(chr(int(f"258{box_size}", 16)))
+            for i in range(self.graph_size):
+                # bars[i] += StyledString(size[i])
+                if i < filled_bars:
+                    bars[i] += StyledString("\u2588")
+                elif i == filled_bars and extra != 0:
+                    bars[i] += StyledString(chr(int(f"258{extra}", 16)))
+                else:
+                    bars[i] += StyledString(" ")
 
-        # print(recent_sessions, max_wpm, current)
-        # raise SystemExit
+            # current += StyledString(chr(int(f"258{box_size}", 16)))
 
-        output.append(current)
+        output.extend(bars[::-1])
         return output
 
     def input(self, key: str) -> None: ...
