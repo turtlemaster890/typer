@@ -5,7 +5,7 @@ import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from threading import Thread
-from typing import SupportsIndex
+from typing import Any, SupportsIndex
 
 import typedload
 from colorama import init
@@ -18,7 +18,7 @@ TEXT_ACCENT: str | int = 93
 
 
 WORD_SETS = {
-    "Default": [
+    "Basic": [
         "the",
         "print",
         "hello",
@@ -36,7 +36,7 @@ WORD_SETS = {
         "keyboard",
         "monitor",
     ],
-    "High Frequency": [
+    "Short": [
         "the",
         "be",
         "to",
@@ -106,7 +106,7 @@ WORD_SETS = {
         "them",
         "see",
     ],
-    "Hard": [
+    "Long": [
         "antidisestablishmentarianism",
         "floccinaucinihilipilification",
         "pneumonoultramicroscopicsilicovolcanoconiosis",
@@ -120,8 +120,12 @@ WORD_SETS = {
     ],
 }
 
-WORD_SET = WORD_SETS["Default"]
-WORD_SET_NAME = "Default"
+# WORD_SET = WORD_SETS["Default"]
+# WORD_SET_NAME = "Default"
+
+# WORDS = 10
+
+TYPING_SETTINGS = {"WORDS": 10, "WORD_SET": "Basic"}
 
 
 class Format:
@@ -133,11 +137,11 @@ class Format:
     RM_UNDERLINE = "\x1b[24m"
 
 
-def print_f(*args, **kwargs):
-    if "sep" in kwargs:
-        print(*args + (Format.END,), sep=Format.END + kwargs["sep"], **kwargs)
-    else:
-        print(*args + (Format.END,), sep=Format.END, **kwargs)
+# def print_f(*args, **kwargs):
+#     if "sep" in kwargs:
+#         print(*args + (Format.END,), sep=Format.END + kwargs["sep"], **kwargs)
+#     else:
+#         print(*args + (Format.END,), sep=Format.END, **kwargs)
 
 
 def move(x: int, y: int):
@@ -158,14 +162,19 @@ class StyledString(str):
     @property
     def parts(self) -> list[str]:
         tokens: list[str] = []
+        raw = str.__str__(self)
         pos = 0
-        for match in self._ANSI_RE.finditer(self):
+
+        for match in self._ANSI_RE.finditer(raw):
             if match.start() > pos:
-                tokens.extend(str(self)[pos : match.start()])
+                tokens.extend(raw[pos:match.start()])
+
             tokens.append(match.group(0))
             pos = match.end()
-        if pos < len(self):
-            tokens.extend(str(self)[pos:])
+
+        if pos < str.__len__(self):
+            tokens.extend(raw[pos:])
+
         return tokens
 
     # def __str__(self) -> str:
@@ -460,46 +469,118 @@ class StylesTab(Tab):
                     BACKGROUND_COLOUR, ACCENT_COLOUR, TEXT_NORMAL, TEXT_ACCENT = c
 
 
-class WordSetTab(Tab):
-    def __init__(self):
-        super().__init__("Word Sets")
-        self.word_sets = list(WORD_SETS.keys())
-        self.selected_set = 0
+# class WordSetTab(Tab):
+#     def __init__(self):
+#         super().__init__("Word Sets")
+#         self.word_sets = list(WORD_SETS.keys())
+#         self.selected_set = 0
 
-    def output(self, width: int, height: int) -> list[StyledString]:
-        output = []
-        for i, word_set in enumerate(self.word_sets):
-            if i == self.selected_set:
-                output.append(
-                    StyledString(
-                        compose_colour(bg=ACCENT_COLOUR)
-                        + word_set
-                        + compose_colour(bg=BACKGROUND_COLOUR)
-                    )
-                )
+#     def output(self, width: int, height: int) -> list[StyledString]:
+#         output = []
+#         for i, word_set in enumerate(self.word_sets):
+#             if i == self.selected_set:
+#                 output.append(
+#                     StyledString(
+#                         compose_colour(bg=ACCENT_COLOUR)
+#                         + word_set
+#                         + compose_colour(bg=BACKGROUND_COLOUR)
+#                     )
+#                 )
+#             else:
+#                 output.append(StyledString(word_set))
+#         return output
+
+#     def input(self, key: str) -> None:
+#         match key:
+#             case keys.UP:
+#                 self.selected_set -= 1
+#                 self.selected_set %= len(self.word_sets)
+#             case keys.DOWN:
+#                 self.selected_set += 1
+#                 self.selected_set %= len(self.word_sets)
+#             case keys.ENTER:
+#                 global WORD_SET, WORD_SET_NAME
+#                 WORD_SET = WORD_SETS[self.word_sets[self.selected_set]]
+#                 WORD_SET_NAME = self.word_sets[self.selected_set]
+
+
+class TypeSettingsTab(Tab):
+    def __init__(self):
+        super().__init__("Typing")
+        self.selected_option = 0
+        self.options: list[tuple[str, tuple[Any, ...], str]] = [
+            ("Word Count", (5, 10, 25, 50), "WORDS"),
+            ("Word Set", tuple(WORD_SETS.keys()), "WORD_SET")
+        ]
+
+    def output(self, width: int, height: int) -> list[StyledString] | list[str]:
+        output: list[StyledString] = []
+        for i, option in enumerate(self.options):
+            line = StyledString(option[0].ljust(15))
+
+            if i == self.selected_option:
+                current = TYPING_SETTINGS.get(option[2])
+                # if current is not None and current in option[1]:
+                #     current_i = option[1].index(current)
+                #     for j, o in enumerate(option[1]):
+                #         if j == current_i:
+                #             line += StyledString(
+                #                 compose_colour(bg=ACCENT_COLOUR)
+                #                 + str(o)
+                #                 + compose_colour(bg=BACKGROUND_COLOUR)
+                #             ).ljust(5)
+                #         else:
+                #             line += StyledString(o).ljust(5)
+                for o in option[1]:
+                    if o == current:
+                        line += StyledString(
+                            compose_colour(bg=ACCENT_COLOUR)
+                            + str(o)
+                            + compose_colour(bg=BACKGROUND_COLOUR)
+                            # o
+                        ).ljust(7)
+                    else:
+                        line += StyledString(o).ljust(7)
             else:
-                output.append(StyledString(word_set))
+                for o in option[1]:
+                    line += StyledString(o).ljust(7)
+
+            output.append(line)
         return output
 
     def input(self, key: str) -> None:
         match key:
             case keys.UP:
-                self.selected_set -= 1
-                self.selected_set %= len(self.word_sets)
+                self.selected_option -= 1
+                self.selected_option %= len(self.options)
+
             case keys.DOWN:
-                self.selected_set += 1
-                self.selected_set %= len(self.word_sets)
-            case keys.ENTER:
-                global WORD_SET, WORD_SET_NAME
-                WORD_SET = WORD_SETS[self.word_sets[self.selected_set]]
-                WORD_SET_NAME = self.word_sets[self.selected_set]
+                self.selected_option += 1
+                self.selected_option %= len(self.options)
+
+            case keys.LEFT:
+                current_option = self.options[self.selected_option]
+                current = TYPING_SETTINGS[current_option[2]]
+                current_index = current_option[1].index(current)
+                new_index = current_index - 1
+                new_index %= len(current_option[1])
+                TYPING_SETTINGS[current_option[2]] = current_option[1][new_index]
+
+            case keys.RIGHT:
+                current_option = self.options[self.selected_option]
+                current = TYPING_SETTINGS[current_option[2]]
+                current_index = current_option[1].index(current)
+                new_index = current_index + 1
+                new_index %= len(current_option[1])
+                TYPING_SETTINGS[current_option[2]] = current_option[1][new_index]
 
 
 class SettingsTab(Tab):
     def __init__(self):
         super().__init__("Settings")
         self._o = [""]
-        self.submenus: list[Tab] = [StylesTab(), WordSetTab()]
+        # self.submenus: list[Tab] = [StylesTab(), WordSetTab(), TypeSettingsTab()]
+        self.submenus: list[Tab] = [StylesTab(), TypeSettingsTab()]
         self.submenu_position = 0
         self.current_submenu: Tab | None = None
 
@@ -548,7 +629,7 @@ class SettingsTab(Tab):
 class TypeTab(Tab):
     def __init__(self):
         super().__init__("Type")
-        self._reset(random.choices(WORD_SET, k=10))
+        self._reset(random.choices(WORD_SETS[TYPING_SETTINGS["WORD_SET"]], k=TYPING_SETTINGS["WORDS"]))
 
     def _reset(self, target_sentence: list[str] | None = None):
         self.target_sentence: list[str] = (
@@ -562,7 +643,7 @@ class TypeTab(Tab):
         self.result: TypingResult | None = None
 
     def on_open(self) -> None:
-        self._reset(random.choices(WORD_SET, k=10))
+        self._reset(random.choices(WORD_SETS[TYPING_SETTINGS["WORD_SET"]], k=TYPING_SETTINGS["WORDS"]))
 
     def _make_sentence(self) -> StyledString:
         output = ""
@@ -639,7 +720,7 @@ class TypeTab(Tab):
                     data = Stats([])
                 data.sessions.append(
                     Session(
-                        word_set=WORD_SET_NAME,
+                        word_set=TYPING_SETTINGS["WORD_SET"],
                         timestamp=time.time_ns(),
                         result=self.result,
                         # wpm=wpm,
@@ -743,7 +824,7 @@ class TypeTab(Tab):
         match key:
             case keys.ENTER:
                 if self.result is not None:
-                    self._reset(random.choices(WORD_SET, k=10))
+                    self._reset(random.choices(WORD_SETS[TYPING_SETTINGS["WORD_SET"]], k=TYPING_SETTINGS["WORDS"]))
 
             case "\x08" | "\x7f":
                 if len(self.current_sentence[-1]) > 0:
